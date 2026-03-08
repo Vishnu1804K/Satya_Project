@@ -9,6 +9,7 @@ A Twitter-like application where users can register, log in, post short messages
 - [What You Need](#what-you-need)
 - [Project Structure](#project-structure)
 - [Architecture](#architecture)
+- [Screenshots](#screenshots)
 - [Quick Start](#quick-start)
 - [Running the Application](#running-the-application)
 - [APIs](#apis)
@@ -48,6 +49,8 @@ satya_project/
 │       ├── 02_tweets.sql
 │       └── 03_following.sql
 ├── client/                    # React + TypeScript frontend (Vite)
+├── docs/
+│   └── screenshots/           # Frontend UI screenshots (for README)
 ├── README.md
 └── TESTING.md                 # How to run tests
 ```
@@ -67,6 +70,18 @@ satya_project/
 
 - **Frontend** runs on **port 5173** (Vite dev server) and proxies `/api` to the gateway at `http://localhost:8080`.
 - Each backend service can use **Consul** for discovery; if Consul is not running, you can disable it in config.
+
+---
+
+## Screenshots
+
+| Landing | Login |
+|--------|-------|
+| ![Landing page](docs/screenshots/landing.png) | ![Login page](docs/screenshots/login.png) |
+
+| Sign up | Dashboard |
+|---------|-----------|
+| ![Sign up page](docs/screenshots/register.png) | ![Dashboard with tweet composer and feed](docs/screenshots/dashboard.png) |
 
 ---
 
