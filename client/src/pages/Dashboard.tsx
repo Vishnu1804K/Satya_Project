@@ -1,228 +1,60 @@
-import { useEffect, useState } from 'react';
-import { TestsDueTable } from '../components/dashboard/TestsDueTable';
-import { MultiSelect } from '../components/UI/MultiSelect';
-import type { TestUnit } from '../types/dashboard';
-import api from '../lib/api';
+import { useState, useEffect } from 'react'
+import { useAuth } from '../hooks/useAuth'
+import { api } from '../lib/api'
+import TweetComposer from '../components/TweetComposer'
+import TweetList from '../components/TweetList'
 
-const Dashboard = () => {
-    const [tests, setTests] = useState<TestUnit[]>([]);
-    const [isLoading, setIsLoading] = useState(false);
-    const [page, setPage] = useState(1);
-    const [hasMore, setHasMore] = useState(true);
+export interface Tweet {
+  id: number
+  userId: number
+  content: string
+  mediaUrls?: string
+  createdAt: string
+  updatedAt?: string
+}
 
-    // Filter State
-    const [selectedSpaceIds, setSelectedSpaceIds] = useState<string[]>([]);
-    const [selectedSubjectIds, setSelectedSubjectIds] = useState<string[]>([]);
-    const [selectedTopicIds, setSelectedTopicIds] = useState<string[]>([]);
+export default function Dashboard() {
+  const { user } = useAuth()
+  const [tweets, setTweets] = useState<Tweet[]>([])
+  const [loading, setLoading] = useState(true)
 
-    // Options State (for dynamic fetching)
-    const [spaceOptions, setSpaceOptions] = useState<{ id: string; label: string }[]>([]);
-    const [subjectOptions, setSubjectOptions] = useState<{ id: string; label: string }[]>([]);
-    const [topicOptions, setTopicOptions] = useState<{ id: string; label: string }[]>([]);
+  const loadTweets = async () => {
+    if (!user) return
+    try {
+      const res = await api.get<{ content: Tweet[] }>(`/api/tweets/user/${user.id}?size=50`)
+      setTweets(res.data.content ?? [])
+    } catch {
+      setTweets([])
+    } finally {
+      setLoading(false)
+    }
+  }
 
-    // 1. Fetch Space Options on Mount
-    useEffect(() => {
-        const fetchSpaces = async () => {
-            try {
-                const res = await api.get('/spaces');
-                // Assuming res.data is array of Spaces
-                setSpaceOptions(res.data.map((s: any) => ({ id: s._id, label: s.name || s.title })));
-            } catch (err) {
-                console.error('Failed to fetch spaces', err);
-            }
-        };
-        fetchSpaces();
-    }, []);
+  useEffect(() => {
+    loadTweets()
+  }, [user?.id])
 
-    // 2. Fetch Subject Options when Space Selection Changes
-    useEffect(() => {
-        const fetchSubjects = async () => {
-            if (selectedSpaceIds.length === 0) {
-                setSubjectOptions([]);
-                return;
-            }
-            try {
-                // Fetch subjects for each selected space
-                const requests = selectedSpaceIds.map(id => api.get(`/spaces/${id}/subjects`));
-                const responses = await Promise.all(requests);
-                const allSubjects = responses.flatMap(r => r.data);
-                // Dedup by ID
-                const uniqueSubjects = Array.from(new Map(allSubjects.map((s: any) => [s._id, s])).values());
-                setSubjectOptions(uniqueSubjects.map((s: any) => ({ id: s._id, label: s.name || s.title })));
-            } catch (err) {
-                console.error('Failed to fetch subjects', err);
-            }
-        };
-        fetchSubjects();
-    }, [selectedSpaceIds]);
+  const onTweetCreated = () => {
+    loadTweets()
+  }
 
-    // 3. Fetch Topic Options when Subject Selection Changes
-    useEffect(() => {
-        const fetchTopics = async () => {
-            if (selectedSubjectIds.length === 0) {
-                setTopicOptions([]);
-                return;
-            }
-            try {
-                const requests = selectedSubjectIds.map(id => api.get(`/subjects/${id}/topics`));
-                const responses = await Promise.all(requests);
-                const allTopics = responses.flatMap(r => r.data);
-                const uniqueTopics = Array.from(new Map(allTopics.map((t: any) => [t._id, t])).values());
-                setTopicOptions(uniqueTopics.map((t: any) => ({ id: t._id, label: t.name || t.title })));
-            } catch (err) {
-                console.error('Failed to fetch topics', err);
-            }
-        };
-        fetchTopics();
-    }, [selectedSubjectIds]);
+  const onTweetDeleted = (id: number) => {
+    setTweets((prev) => prev.filter((t) => t.id !== id))
+  }
 
-
-    // 4. Fetch Tests (Data)
-    const fetchTests = async (pageNum: number, isNewFilter: boolean = false) => {
-        if (isLoading) return;
-        setIsLoading(true);
-
-        try {
-            const params = new URLSearchParams();
-            params.append('page', pageNum.toString());
-            params.append('limit', '50'); // 50 items per page
-
-            selectedSpaceIds.forEach(id => params.append('spaceIds', id));
-            selectedSubjectIds.forEach(id => params.append('subjectIds', id));
-            selectedTopicIds.forEach(id => params.append('topicIds', id));
-
-            const response = await api.get(`/dashboard/tests-due-today?${params.toString()}`);
-
-            // Handle both new paginated response { data: [], meta: {} } and legacy array response []
-            let data: TestUnit[] = [];
-
-            if (Array.isArray(response.data)) {
-                data = response.data;
-            } else if (response.data && Array.isArray(response.data.data)) {
-                data = response.data.data;
-            }
-
-            if (isNewFilter) {
-                setTests(data);
-            } else {
-                setTests(prev => [...prev, ...data]);
-            }
-
-            setHasMore(data.length === 50); // Or check if tests.length < total
-        } catch (error) {
-            console.error('Error fetching dashboard data:', error);
-        } finally {
-            setIsLoading(false);
-        }
-    };
-
-    // Trigger Fetch on Filter Change
-    useEffect(() => {
-        setPage(1);
-        setHasMore(true);
-        fetchTests(1, true);
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [selectedSpaceIds, selectedSubjectIds, selectedTopicIds]);
-
-    // Handle Infinite Scroll
-    const handleScroll = (e: React.UIEvent<HTMLDivElement>) => {
-        const { scrollTop, scrollHeight, clientHeight } = e.currentTarget;
-        // Load more if filtered to bottom (threshold 50px)
-        if (scrollTop + clientHeight >= scrollHeight - 50 && hasMore && !isLoading) {
-            const nextPage = page + 1;
-            setPage(nextPage);
-            fetchTests(nextPage, false);
-        }
-    };
-
-    const formatDate = () => {
-        return new Date().toLocaleDateString('en-US', {
-            weekday: 'long',
-            month: 'long',
-            day: 'numeric'
-        });
-    };
-
-    return (
-        <div className="flex flex-col h-[calc(100vh-64px)] w-full p-6 overflow-hidden">
-            <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-6 flex-none">
-                <div>
-                    <h1 className="text-3xl font-bold text-foreground">Tests Due Today</h1>
-                    <p className="mt-1 text-muted-foreground">
-                        {formatDate()}
-                    </p>
-                </div>
-
-                <div className="flex flex-wrap items-center gap-3">
-                    <MultiSelect
-                        options={spaceOptions}
-                        selected={selectedSpaceIds}
-                        onChange={setSelectedSpaceIds}
-                        placeholder="Filter Spaces"
-                        className="w-48"
-                    />
-                    <MultiSelect
-                        options={subjectOptions}
-                        selected={selectedSubjectIds}
-                        onChange={setSelectedSubjectIds}
-                        placeholder="Filter Subjects"
-                        className="w-48"
-                    />
-                    <MultiSelect
-                        options={topicOptions}
-                        selected={selectedTopicIds}
-                        onChange={setSelectedTopicIds}
-                        placeholder="Filter Topics"
-                        className="w-48"
-                    />
-                </div>
-            </div>
-
-            <div className="flex-1 min-h-0 flex flex-col gap-4">
-                <div
-                    className="flex-1 min-h-0 bg-background rounded-xl border border-border shadow-sm flex flex-col overflow-hidden"
-                >
-                    {/* Passed scroll container ref to the component which wraps the scrollable area, 
-                        BUT TestsDueTable currently handles its own scrolling internally. 
-                        We need to attach the ref to the SCROLLABLE element inside TestsDueTable OR 
-                        allow TestsDueTable to bubble up the scroll event. 
-                        
-                        Actually, existing TestsDueTable has internal div with `flex-1 overflow-y-auto`.
-                        We should modify TestsDueTable to accept an `onScroll` prop or `ref`.
-                        
-                        Better yet: Wrap the TABLE part in Dashboard if possible? No, the table component encapsulates structure.
-                        
-                        Let's Modify TestsDueTable to expose the scroll handler.
-                    */}
-                    <TestsDueTable
-                        tests={tests}
-                        onScroll={handleScroll as any}
-                    />
-                    {isLoading && (
-                        <div className="p-2 text-center text-xs text-muted-foreground bg-muted/20">
-                            Loading more...
-                        </div>
-                    )}
-                </div>
-
-                <div className="flex justify-end items-center gap-6 text-xs text-muted-foreground flex-none">
-                    <div className="flex items-center gap-1">
-                        <span className="w-2 h-2 rounded-full bg-destructive"></span> Overdue
-                    </div>
-                    <div className="flex items-center gap-1">
-                        <span className="w-2 h-2 rounded-full bg-warning"></span> Due Soon
-                    </div>
-                    <div className="flex items-center gap-1">
-                        <span className="w-2 h-2 rounded-full bg-success"></span> Complete
-                    </div>
-                </div>
-            </div>
-
-            <div className="mt-4 text-center text-sm text-muted-foreground italic flex-none">
-                "Success is the sum of small efforts, repeated day in and day out."
-            </div>
+  return (
+    <>
+      <header className="feed-header">
+        <h2 className="feed-title">Home</h2>
+      </header>
+      <TweetComposer onSuccess={onTweetCreated} />
+      {loading ? (
+        <div style={{ padding: '2rem 1.25rem', color: 'var(--text-muted)' }}>
+          Loading...
         </div>
-    );
-};
-
-export default Dashboard;
+      ) : (
+        <TweetList tweets={tweets} currentUserId={user?.id} onDelete={onTweetDeleted} />
+      )}
+    </>
+  )
+}

@@ -1,17 +1,14 @@
-import axios from 'axios';
+import axios from 'axios'
 
-const api = axios.create({
-  baseURL: import.meta.env.VITE_API_URL,
-  withCredentials: true,
-});
+export const api = axios.create({
+  baseURL: '',
+  headers: { 'Content-Type': 'application/json' },
+})
 
-// Request interceptor to attach token
-api.interceptors.request.use((config) => {
-  const token = localStorage.getItem('token');
-  if (token) {
-    config.headers.Authorization = `Bearer ${token}`;
+api.interceptors.response.use(
+  (r) => r,
+  (err) => {
+    const msg = err.response?.data?.message || err.message || 'Something went wrong'
+    return Promise.reject(new Error(Array.isArray(msg) ? msg.join(', ') : msg))
   }
-  return config;
-});
-
-export default api;
+)

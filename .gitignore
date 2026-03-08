@@ -1,0 +1,23 @@
+# Build outputs
+target/
+client/dist/
+client/node_modules/
+*.jar
+*.war
+
+# IDE / OS
+.idea/
+*.iml
+.vscode/
+.DS_Store
+
+# Logs
+*.log
+
+# Maven wrapper jar (downloaded when needed)
+.mvn/wrapper/maven-wrapper.jar
+
+# Env / local
+.env
+.env.local
+*.local
